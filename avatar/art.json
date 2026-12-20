@@ -1,0 +1,24 @@
+{
+  "name": "placeholder (simple shapes; replace with your own character)",
+  "frames": {
+    "idle": "art/idle.png",
+    "blink": "art/blink.png",
+    "mouth_mid": "art/mouth_mid.png",
+    "mouth_open": "art/mouth_open.png",
+    "listen": "art/listen.png",
+    "think": "art/think.png",
+    "error": "art/error.png",
+    "happy": "art/happy.png",
+    "gesture_1": "art/gesture_1.png",
+    "gesture_2": "art/gesture_2.png"
+  },
+  "accent": {
+    "idle": "#5AAADC",
+    "listening": "#81C784",
+    "thinking": "#FFB74D",
+    "speaking": "#5AAADC",
+    "error": "#E57373",
+    "boot": "#5AAADC",
+    "off": "#5AAADC"
+  }
+}

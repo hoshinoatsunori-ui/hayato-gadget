@@ -111,6 +111,40 @@ def load_art(art_json):
                accent=accent, warnings=warnings)
 
 
+TEMPLATE = pathlib.Path(__file__).resolve().parent / "templates" / "muse_pixel.c.in"
+
+
+def _c_comment_safe(text):
+    return "".join(ch if ch.isprintable() and ch not in "*/\\" else " " for ch in text)
+
+
+def emit_c(art):
+    """Render the C source for `art` from templates/muse_pixel.c.in (deterministic)."""
+    names = REQUIRED + [n for n in OPTIONAL if n in art.frames]
+    gestures = [i for i, n in enumerate(names) if n in OPTIONAL]
+    frames = []
+    for n in names:
+        data = art.frames[n]
+        rows = ",\n".join("        " + ",".join(str(v) for v in data[y * SIZE:(y + 1) * SIZE])
+                           for y in range(SIZE))
+        frames.append(f"    [FRAME_{n.upper()}] = {{ /* {n} */\n{rows}\n    }}")
+    subst = {
+        "@NAME@": _c_comment_safe(art.name),
+        "@N_COLORS@": str(len(art.palette)),
+        "@N_FRAMES@": str(len(names)),
+        "@N_GESTURES@": str(len(gestures)),
+        "@FRAME_ENUM@": ",\n".join(f"    FRAME_{n.upper()}" for n in names),
+        "@PALETTE@": ",\n".join(f"    {{ {r}, {g}, {b} }}" for r, g, b in art.palette),
+        "@FRAMES@": ",\n".join(frames),
+        "@GESTURES@": ", ".join(f"FRAME_{names[i].upper()}" for i in gestures) or "0",
+        "@ACCENTS@": ", ".join(f"0x{art.accent[k]:06X}" for k in ACCENT_KEYS),
+    }
+    out = TEMPLATE.read_text(encoding="utf-8")
+    for key, value in subst.items():
+        out = out.replace(key, value)
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("art_json")

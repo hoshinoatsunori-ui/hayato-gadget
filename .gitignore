@@ -1,0 +1,10 @@
+# secrets / device data (never commit)
+*sdk_token*
+sdkconfig.sdk_token
+*.bin
+backups/
+
+# build outputs
+build*/
+third_party/muse-gadget-sdk/
+__pycache__/

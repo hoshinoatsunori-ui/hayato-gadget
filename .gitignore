@@ -10,3 +10,4 @@ third_party/muse-gadget-sdk/
 __pycache__/
 .superpowers/
 avatar/preview/
+third_party/build-*

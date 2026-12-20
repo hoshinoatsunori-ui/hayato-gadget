@@ -1,224 +1,341 @@
-# 持ち歩けるAIキャラ端末 設計書（M5StickS3 版）
+# 家で使うAIキャラ端末 設計書（M5StickS3 版）
 
-- 版: v0.1（設計のみ。実機・ビルドは未検証）
-- 作成日: 2026-12-20
+- 版: v0.2（設計のみ。ビルドと実機は未検証）
+- 更新日: 2026-12-20
 - 参照元: note「VIVANT映画化記念で、Museをエンジンとした持ち歩けるAIハヤトを7000円で作ってみたｗ」（ziki_works, 2026-12-16 公開、V0.4 の記録）
-- 参照 SDK: [facebookincubator/muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk) commit `8dc5508a6942bbadd88c2e8cd77f230300dc5678`（2026-12-19）
+- 参照 SDK: [facebookincubator/muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk) commit `8dc5508a6942bbadd88c2e8cd77f230300dc5678`（2026-12-19）。以下、SDK のパスは `esp32/` を起点に書く。
 
-本書の記述は、上記の記事と SDK の文書・設定ファイル、販売店ページに基づく。
-根拠の場所は各節に示す。**「未検証」と書いた項目は、ビルドか実機で確かめるまで決まらない。**
+本書の記述は、上記の記事、SDK の文書・ソース、販売店のページに基づく。根拠の場所は各所に示す。
+**「未検証」と書いた項目は、ビルドか実機で確かめるまで決まらない。**
+「（作り手判断）」と書いた項目は、本人の確認を経ていない設計者の判断で、作る人が変えてよい。
 
 ---
 
-## 1. コンセプト（元記事から引き継ぐもの）
+## 1. 目的
 
-| 項目 | 元記事（V0.4） | 本設計 |
-|---|---|---|
-| 会話エンジン | Meta の AI「Muse」 | 同じ（Muse Gadget SDK） |
-| 操作 | ボタンを押しながら話し、離すと返答 | 同じ（前面ボタン） |
-| 返答 | 本体スピーカーから日本語音声 | 同じ |
-| キャラ | 自作キャラ（AIハヤト）。返答中だけ動く | **自作キャラ**。待機・聞き取り・考え中・返答中で動きを変える |
-| UI 言語 | 日本語の設定画面 | 日本語の字幕表示（CJK フォント）。メニュー文言の日本語化は後の段階 |
-| 携帯性 | 円形 1.75" 端末 | 小型スティック端末（48×24×15 mm、20 g） |
+元記事のガジェットと同じコンセプトの端末を、国内で買える部品で作り直す。
+
+コンセプトは次のとおり。
+- 会話エンジンは Muse。
+- ボタンを押しながら話しかけると、本体のスピーカーから日本語で返事がある。
+- 画面の自作キャラが、待機・聞き取り・考え中・返答中で動きを変える。
+
+使う場所は**家の中が中心**（本人の回答）。そのため、通信は自宅の 2.4 GHz Wi-Fi を前提とし、電池の持ちは主要な要件にしない。
+**一番力を入れるのはキャラの見た目と動き**である。
+
+### 1.1 目標
+
+- G1：押して話すと、本体から日本語で返答がある（Muse SDK の標準機能）。
+- G2：自分で描いたキャラが表示され、状態に合わせて動く。返答中は声の大きさに合わせて口が動く。
+- G3：返答の字幕が日本語で読める。
+- G4：絵の差し替えから端末への反映までを、変換・プレビュー・ビルドの手順で繰り返せる。
+
+### 1.2 やらないこと
+
+- 外出先での利用に向けた最適化（テザリングの検証、電池の持ちの改善）。
+- タッチ操作の日本語設定画面（StickS3 にはタッチがない）。
+- Muse に登録したキャラ画像との同期（§3.4）。
+- SDK のソースの改変。
+- 元記事にあった「グルメレーダー」などの追加アプリ。
+
+### 1.3 失敗とみなす状態
+
+技術的に動いても、次のどれかに当たれば失敗とする。
+- 返答中にキャラが消える、または止まったまま。
+- 字幕の日本語が四角（□）や欠けで読めない。
+- 絵を直すたびに、手作業での C 編集が必要になる。
+- 既存の作品のキャラクターを使っている。キャラは本人の自作に限る。
 
 ## 2. ハードウェア
 
-### 2.1 採用機種と選定理由
+### 2.1 採用機種
 
-**M5Stack M5StickS3**（スイッチサイエンス SKU 10921、税込 ¥4,334、2026-12-20 時点で在庫あり）
+**M5Stack M5StickS3**（スイッチサイエンス SKU 10921、税込 ¥4,334、2026-12-20 時点で在庫あり、1会員2個まで）
 
-選定条件は「国内で入手できる」「市販の筐体に入っている」「Muse SDK が押して話す・スピーカー／マイク・電池残量に対応済み」の3つ。
-比較した候補（CoreS3、スタックチャン、SenseCAP Watcher、StopWatch など）の価格と在庫は会話ログに記録した。
+選定条件は次の3つ。
+- 国内で入手できる。
+- 市販の筐体に入っている。
+- Muse SDK の機能表で、押して話す・スピーカー／マイク・電池残量がすべて ✅ になっている。
 
-### 2.2 仕様（根拠付き）
+選んだ理由は、条件を満たす中で一番安いことと、本人が選んだこと。比較した候補は CoreS3、スタックチャン、SenseCAP Watcher、StopWatch など。
+
+### 2.2 仕様
 
 | 項目 | 値 | 根拠 |
 |---|---|---|
-| SoC | ESP32-S3-PICO-1-N8R8 | SDK `devices/sdkconfig.muse-m5stack-sticks3` |
+| SoC | ESP32-S3-PICO-1-N8R8 | `devices/sdkconfig.muse-m5stack-sticks3` |
 | Flash / PSRAM | 8 MB / 8 MB（octal） | 同上 |
-| 画面 | 1.14" 135×240 LCD、タッチなし | SDK `devices/README.md` のボード表 |
-| ボタン | 前面（話す）、側面（メニュー）、電源 | SDK `devices/README.md` 機能表の Buttons 行 |
-| オーディオ | ES8311 | SDK `devices/README.md`（StopWatch の節に「the StickS3's ES8311 audio」とある） |
-| 電池 | 内蔵（販売ページに 200 mAh と 250 mAh の両方の記載があり、容量は未確定） | スイッチサイエンス商品ページ |
+| 画面 | 1.14" 135×240 LCD、タッチなし | `devices/README.md` のボード表 |
+| ボタン | 前面（話す）、側面（メニュー）、電源 | `devices/README.md` 機能表と StickS3 の節 |
+| オーディオ | ES8311 | `devices/README.md`（StopWatch の節に「the StickS3's ES8311 audio」とある） |
+| 電池 | 内蔵（容量は販売ページに 200 mAh と 250 mAh の両方の記載があり未確定） | スイッチサイエンス商品ページ |
 | 寸法・重量 | 48.0×24.0×15.0 mm、20.0 g | 同上 |
-| 未使用の部品 | IMU、IR、Grove ポート（SDK 側でまだ使っていない） | SDK `devices/README.md` StickS3 の節 |
 
-### 2.3 調達リスト
+### 2.3 調達
 
-| 品目 | 数量 | 価格（税込） | 備考 |
-|---|---|---|---|
-| M5StickS3 | 1 | ¥4,334 | 1会員2個まで |
-| USB Type-C データケーブル | 1 | 手持ち品 | 充電専用ケーブルは不可 |
-| （任意）ストラップ等 | — | — | 携帯方法は実機を見て決める |
+| 品目 | 数量 | 価格（税込） |
+|---|---|---|
+| M5StickS3 | 1 | ¥4,334 |
+| USB Type-C データケーブル（充電専用は不可） | 1 | 手持ち品 |
 
 ハードの改造やはんだ付けはしない。
 
-## 3. 元記事のボードとの違いと、設計への影響
+## 3. 制約（SDK と機種から来るもの）
 
 ### 3.1 フラッシュ 8 MB
 
-- SDK の StickS3 用設定は `partitions_muse_8mb.csv` を使う。アプリ領域は `ota_0` と `ota_1` が各 `0x3E0000`（約 3.9 MB）。
-- オフライン音声クリップは使えない（SDK `devices/README.md`：「Offline clips need `partitions_muse.csv`, so the StickS3 … don't offer them」）。
-- 日本語字幕用の CJK フォントで増える量は、Unifont が約 1.2 MB、Noto Sans SC が約 910 KB（SDK `devices/README.md`「CJK captions」）。
-  **StickS3 のアプリ領域に収まるかは未検証。** M1 のビルドで確かめる（§6）。
-  - Noto 版は「kana and GB2312's hanzi」なので、GB2312 に含まれない日本の漢字は表示できない可能性がある。字幕の品質は Unifont 版と比べて決める。
+- StickS3 用の設定は `partitions_muse_8mb.csv` を使う。アプリ領域は `ota_0` と `ota_1` が各 `0x3E0000`（約 3.9 MB）。
+- オフライン音声クリップは使えない（`devices/README.md`）。
+- 日本語字幕用の CJK フォントで増える量（`devices/README.md`「CJK captions」）:
+  - `devices/sdkconfig.muse-cjk`（GNU Unifont）：約 1.2 MB
+  - `devices/sdkconfig.muse-cjk-noto`（Noto Sans SC）：約 910 KB。「kana and GB2312's hanzi」なので、GB2312 にない日本の漢字は出ない可能性がある。
+- **CJK を入れてアプリ領域に収まるかは未検証**（M1 で確かめる）。
 
 ### 3.2 小さい画面での返答表示
 
-StickS3 の標準設定には `CONFIG_MUSE_SMALL_FULL_REPLY=y` がある。この設定では、返答中にキャラが退き、文字が画面全体に出る。
-これでは「返答中にキャラが動く」というコンセプトを満たせない。
-
-- **本設計では `CONFIG_MUSE_SMALL_FULL_REPLY=n` にする。**
-  Kconfig のヘルプによると、無効にした場合は「keeps the avatar and pages replies two lines at a time in a band along the bottom」（キャラを残し、返答を下部の帯に2行ずつ表示する）。
-- 135×240 の画面で、帯2行とキャラが無理なく収まるかは実機で確かめる（M3）。読みにくければ、オン・オフをビルド構成で切り替えられるようにしておく。
+- StickS3 の標準設定は `CONFIG_MUSE_SMALL_FULL_REPLY=y`。返答中はキャラが退き、文字が画面全体に出る。これは §1.3 の失敗状態に当たる。
+- **本設計では `n` にする。** Kconfig（`components/muse/Kconfig`）のヘルプによると、無効にした場合は「keeps the avatar and pages replies two lines at a time in a band along the bottom」となる。
+- 135×240 の画面で、キャラと2行の字幕帯が読みやすく収まるかは実機で確かめる（M5）。
 
 ### 3.3 自作キャラの形式
 
-元記事は 512×512 の PNG や 8 フレームの GIF を USB で転送していた。SDK の標準的な自作キャラの方法はこれとは違う。
+SDK が想定している自作キャラの形は次のとおり（`tools/muse/AVATAR_RECIPE.md`）。
+- 64×64 ドットのドット絵を描く C ファイル `components/muse/avatar/muse_pixel.c` として実装する。
+- このファイルがあれば、ビルドとプレビューの道具が SDK 既定のキャラの代わりに使う。
+- このディレクトリは SDK 側で gitignore されている。
 
-- キャラは **64×64 ドットのドット絵を描く C ファイル** `components/muse/avatar/muse_pixel.c` として実装する（SDK `tools/muse/AVATAR_RECIPE.md`）。
-- このファイルが守る API は `components/muse/muse_pixel.h` に定義されている。
-  - `muse_pixel_render(const muse_pose_t *pose)`：64×64 の枠に1フレームを描く
-  - `muse_pixel_scale(...)`：画面サイズに拡大して RGB565 で出力する
-  - `muse_pixel_accent(mode)`：状態ごとの差し色
-- `muse_pose_t` には、状態（`mode`）、経過時間、音声レベル（`level`、0〜1）、なでた時の反応（`happy`）が入る。
-- 守るべき制約（SDK `tools/muse/avatar_prompt.md`）:
-  - パレットは32色まで。添字0は黒の背景。
-  - S3 では1フレームの描画を 10 ms 未満に収める（`AVATAR_RECIPE.md`）。
-  - include してよいのは指定されたヘッダーだけ。
-- SDK の既定キャラは Meta のキャラクターで、Apache License はその権利を許諾していない（`AVATAR_RECIPE.md`）。**既定キャラの絵は流用しない。**
-- `components/muse/avatar/` は SDK 側で gitignore されている。そのため、本リポジトリでキャラの元データを管理し、ビルド時に SDK へコピーする（§4.2）。
+実装する関数（`components/muse/muse_pixel.h`）:
 
-参考：Muse に登録したキャラ画像を同期する機能（`CONFIG_MUSE_AVATAR_SYNC`）もある。ただし Experimental で、実機確認は Waveshare 1.75C だけである。他のボードではメモリと表示の検証が要る（SDK `docs/avatar-sources.md`）。
-また、静止画を表示するだけで、口や手は動かない。**本設計では使わない**（将来の検討課題）。
+| 関数 | 必須 | 役割 |
+|---|---|---|
+| `void muse_pixel_render(const muse_pose_t *pose)` | 必須 | 64×64 の枠に1フレームを描く |
+| `void muse_pixel_set_size(int px)` | 必須 | 拡大後の一辺（最大 512 px）を受け取る |
+| `void muse_pixel_scale(uint16_t *dst, int stride_px, int x0, int x1, int y0, int y1)` | 必須 | 拡大した画素を RGB565 で帯ごとに書く。全画面分のバッファは作らない |
+| `uint32_t muse_pixel_accent(muse_mode_t mode)` | 必須 | 状態ごとの差し色（0xRRGGBB） |
+| `uint32_t muse_pixel_working_accent(void)` | 実装する（0 を返せば THINKING の色を使う） | 作業中の差し色 |
+| `uint16_t muse_pixel_cell_rgb565(int x, int y)` | `MUSE_PIXEL_OPTIONAL_CELLS` を定義しない呼び出し側のために実装する | 64×64 のマスの色 |
+| `void muse_pixel_set_background(uint32_t rgb)` | 任意 | 背景色の変更 |
 
-### 3.4 タッチなし
+`muse_pose_t` の中身:
+- `mode`：状態。`BOOT`, `IDLE`, `LISTENING`, `THINKING`, `SPEAKING`, `ERROR`, `OFF`
+- `t`：起動からの秒数
+- `mode_t`：今の状態に入ってからの秒数
+- `level`：音声レベル 0〜1。聞き取り中はマイク、返答中は声
+- `happy`：喜びの度合い 0〜1。1 まで上がり、約 1.6 秒で戻る
+- `working`：THINKING 中だけ 0 か 1
 
-設定の操作は側面ボタンのメニューで行う（SDK の標準動作）。元記事にあった、タッチで操作する日本語設定画面は作らない。
+守ること（`tools/muse/avatar_prompt.md`、`AVATAR_RECIPE.md`）:
+- フレームバッファは `uint8_t` のパレット番号で 64×64。番号 0 は黒の背景。
+- パレットは 32 色まで（背景を含む）。
+- S3 では1フレームの描画を 10 ms 未満にする。フレームは 25 fps（40 ms ごと）で描かれる。
+- include してよいのは `<math.h>` `<stdbool.h>` `<stdint.h>` `<stdlib.h>` `<string.h>` `"muse_pixel.h"` `"muse_speaking.h"` だけ。
+- `cc -O2 -Wall` と ESP-IDF の GCC の両方で、警告なしにコンパイルできること。
 
-### 3.5 初回の書き込み
+著作権の扱い:
+- SDK 既定のキャラは Meta のキャラクターで、Apache License はその権利を許諾していない（`AVATAR_RECIPE.md`）。
+- **本設計のレンダラーは一から書き、既定キャラの絵もコードも流用しない。** よって Meta の著作権表記は入れず、本リポジトリの著作権表記とする（作り手判断）。
 
-出荷時の UiFlow2 は USB シリアルを止めているので、そのままでは esptool から見えない。
-SDK `devices/README.md` の StickS3 の節に手順がある。UiFlow2 の REPL で USB シリアルを有効にし、`--after no-reset` で純正のフラッシュをバックアップしてから Muse を書き込む。
-**純正バックアップは必ず取る**（UiFlow2 に戻すときに使う）。
+### 3.4 使わない機能
 
-## 4. ソフトウェア構成
+- **Muse のキャラ画像の同期**（`CONFIG_MUSE_AVATAR_SYNC`）：Experimental で、実機で確かめたのは 1.75C だけ。静止画しか表示できない（`docs/avatar-sources.md`）。
+- **Muse にキャラを描かせるツール**（`tools/muse/avatar.py`）：実機と Muse 側の登録が必要で、絵柄を本人が決められない。
 
-### 4.1 方針
+### 3.5 「喜ぶ」反応のきっかけ
 
-- SDK のソースは改変しない。本リポジトリが追加するのは次の3つだけ。
-  - ビルド設定の追加分（overlay）
-  - 自作キャラの C ファイル
-  - キャラの元データを C に変換するツール
-- SDK は commit を固定して取得する（submodule かスクリプトで clone。M1 で決める）。
+- 喜ぶ反応（`happy`）のきっかけは、タッチ端末では画面をタップした時（`components/muse/muse_home.c` の `happy_tap`）。
+- それ以外に、`components/muse/muse_voice.c` の中で、会話の1ターンが終わって待機に戻る時にも呼ばれている。
+- StickS3 にはタッチがないので、**返答が終わった後の反応として表示される見込み**である。実際の頻度は実機で確かめる（M5）。
 
-### 4.2 リポジトリ構成（予定）
+### 3.6 初回の書き込み
+
+- 出荷時の UiFlow2 は USB シリアルを止めているので、そのままでは esptool から見えない。
+- 手順は `devices/README.md` の StickS3 の節にある。
+  1. UiFlow2 の REPL で USB シリアルを有効にする。
+  2. `--after no-reset` を付けて、純正のフラッシュ全体（`0 0x800000`）をバックアップする。
+  3. Muse を書き込む。
+- 2回目以降の書き込みでは、この手順は要らない。
+
+## 4. 検討した方法と採用
+
+自作キャラを動かす方法として、次の3つを比べた。
+
+| 方法 | 内容 | 良い点 | 弱い点 |
+|---|---|---|---|
+| **A. 絵を描いて変換**（採用） | 64×64 の PNG を数枚描き、変換ツールで C にする。状態と声の大きさで絵を切り替え、揺れはコードで足す | 絵柄を本人が完全に決められる。元記事の「1枚目を複製して口と目だけ描き替える」作り方が使える。実機なしでプレビューできる | 動きはコマ数に縛られ、パラパラ漫画的になる |
+| B. コードで描く | SDK 既定キャラと同じく、形と色をプログラムで描く | 動きが最もなめらか | 見た目を言葉で伝えてコードにするので、細かい絵柄を再現しにくい |
+| C. Muse に描かせる | `tools/muse/avatar.py` で Muse に C ファイルを書かせる | 手間が最も少ない | 実機と Muse 側の登録が先に要る。絵柄は Muse 任せ |
+
+**本人が A を選んだ**。理由は「自作キャラを用意する」という希望に最も合うこと。
+
+## 5. 設計
+
+### 5.1 全体構成
+
+```
+[本人が描く]           [このリポジトリ]                          [SDK（commit 固定）]
+avatar/art/*.png  ─┐
+avatar/art.json   ─┴→ tools/png2pixel.py ─→ avatar/generated/muse_pixel.c
+                                                  │ （tools/build.sh がコピー）
+                                                  ▼
+                       config/sdkconfig.hayato ─→ idf.py build ─→ アプリ bin ─→ 書き込み
+                                                  ▲
+                       tools/preview.sh ──────→ tools/muse/make_gifs.py --src … ─→ 状態ごとの GIF
+```
+
+### 5.2 リポジトリ構成
 
 ```
 hayato-gadget/
-├── docs/DESIGN.md              本書
-├── config/
-│   └── sdkconfig.hayato        追加の設定（§4.3）
+├── docs/DESIGN.md
+├── config/sdkconfig.hayato         追加の設定（§5.6）
 ├── avatar/
-│   ├── art/                    キャラ元絵（64×64 PNG、状態ごと）
-│   ├── art.json                状態ごとのフレーム並びと表示時間
-│   └── generated/muse_pixel.c  変換ツールの出力（ビルド時に SDK へコピー）
+│   ├── art/                        元絵の PNG
+│   ├── art.json                    フレームの対応と色、タイミング
+│   └── generated/muse_pixel.c      変換ツールの出力。コミットする（作り手判断：差分でレビューできるように）
 ├── tools/
-│   ├── png2pixel.py            PNG → muse_pixel.c 変換
-│   └── build.sh                SDK 取得・コピー・ビルド
-└── README.md
+│   ├── png2pixel.py                PNG と art.json から muse_pixel.c を作る
+│   ├── preview.sh                  SDK の make_gifs.py で GIF を作る
+│   └── build.sh                    SDK 取得、キャラのコピー、ビルド
+├── tests/                          変換ツールのテスト
+└── third_party/muse-gadget-sdk/    SDK の clone（gitignore）
 ```
 
-### 4.3 ビルド構成
+### 5.3 キャラ素材の仕様
 
-SDK のビルドでは、overlay を後に書いたものが前の設定を上書きする。次の順に積む。
+素材は 64×64 の PNG（RGBA）。
+
+- **透過**：アルファ値 128 未満の画素は背景（番号 0、黒）になる。
+- **色数**：全フレームを合わせた不透明色が 31 色まで（背景と合わせて 32 色）。
+  - 超えたら変換ツールはエラーで止まり、色数を表示する。
+  - 自動で減色はしない（作り手判断：絵柄を勝手に変えないため）。
+- **黒について**：純黒（#000000）の不透明画素は背景と区別できない。輪郭線は #000000 以外の暗い色で描く。変換ツールは警告を出す。
+- **位置**：全フレームでキャラの位置をそろえる（元記事の助言と同じ）。
+
+| フレーム名 | 必須 | 内容 |
+|---|---|---|
+| `idle` | 必須 | 基本の絵。目は開き、口は閉じる |
+| `blink` | 必須 | `idle` の目を閉じたもの |
+| `mouth_mid` | 必須 | `idle` の口を半開きにしたもの |
+| `mouth_open` | 必須 | `idle` の口を大きく開けたもの |
+| `listen` | 必須 | 聞いているポーズ |
+| `think` | 必須 | 考えているポーズ |
+| `error` | 必須 | 困った顔 |
+| `happy` | 必須 | 喜んだ顔 |
+| `gesture_1`, `gesture_2` | 任意 | 返答中に挟む身振り（口は閉じた状態で描く） |
+
+`art.json` の内容（例）:
+
+```json
+{
+  "name": "（キャラ名）",
+  "frames": { "idle": "art/idle.png", "blink": "art/blink.png", "...": "..." },
+  "accent": { "idle": "#4FC3F7", "listening": "#81C784", "thinking": "#FFB74D",
+              "speaking": "#4FC3F7", "error": "#E57373", "boot": "#4FC3F7", "off": "#4FC3F7" }
+}
+```
+
+### 5.4 状態ごとの動き
+
+`muse_pixel_render` が毎フレーム、`pose` を見て (1) 使うフレーム (2) 縦のずらし量 (3) 明るさ を決め、64×64 のバッファに描く。
+
+| 状態 | フレーム | 動き（数値は初期値。プレビューを見て調整する） |
+|---|---|---|
+| BOOT | `idle` | `mode_t` 0〜0.8 秒で黒からフェードイン |
+| IDLE | `idle` / `blink` | 3〜5 秒の不規則な間隔で `blink` を 0.12 秒。3 秒周期で 1 px 上下（呼吸） |
+| LISTENING | `listen` | `level` に比例して 0〜2 px 弾む |
+| THINKING | `think` | 2 秒周期で 1 px 上下。`working=1` の時は `muse_pixel_working_accent` の色 |
+| SPEAKING | `idle` / `mouth_mid` / `mouth_open`（＋`gesture_*`） | 下記 |
+| ERROR | `error` | 状態に入った直後 0.4 秒だけ左右に 1 px 揺れる |
+| OFF | `idle` | `mode_t` 0〜0.6 秒で黒へフェードアウト |
+| 喜び（重ねる） | `happy` | `happy > 0.05` の間は、どの状態でも `happy` を表示し、`happy × 4 px` 上に跳ねる |
+
+返答中（SPEAKING）の口:
+1. `level` をなめらかにする（時定数 60 ms 程度）。
+2. しきい値で口を選ぶ。初期値は 0.08 未満で閉、0.30 未満で中、それ以上で開。チラつき防止のため、しきい値には上下で差を付ける（ヒステリシス）。
+3. 状態に入ってから 0.5 秒以上 `level` がずっと 0 の場合（声なしの字幕再生）は、時間で口を切り替える（閉→中→開→中を 0.15 秒ずつ）。SDK にも声なしの字幕再生がある（`docs/speaking-animations.md`）。
+4. `gesture_*` がある時は、約 1.5 秒ごとに、口が閉じている瞬間だけ身振りのフレームを 0.4 秒挟む。
+
+明るさのフェードは、パレットの各色に係数を掛けて RGB565 に変換して行う。これは1フレームに1回だけ計算する。
+
+### 5.5 変換ツール `tools/png2pixel.py`
+
+- 入力は `avatar/art.json` と PNG。出力は `avatar/generated/muse_pixel.c` の1ファイル。
+- 処理の流れ:
+  1. 必須フレームがそろっているか、全部 64×64 かを確かめる。
+  2. 全フレームの不透明色を集めてパレットにする（32 色を超えたらエラー）。
+  3. 各フレームをパレット番号の `const uint8_t[64*64]` として出力する。
+  4. §5.4 の動きの部分は、手で書いた C のテンプレート（`tools/templates/` など、場所は作り手判断）に埋め込む。
+- 出力は決定的にする。同じ入力からは同じバイト列ができ、色の順番は最初に現れた順とする。
+- 依存は Python 3 と Pillow（make_gifs.py も Pillow を使う）。
+- テスト（`tests/`）で確かめること:
+  - 色数の上限
+  - 透過の扱い
+  - 必須フレームが欠けた時のエラー
+  - 出力が `cc -O2 -Wall -Werror` で通ること
+  - 出力が決定的であること
+
+### 5.6 ビルド
+
+`tools/muse/board.sh` には任意の設定ファイルを足す仕組みがない。そのため `tools/build.sh` から `idf.py` を直接呼ぶ（SDK `README.md` の Build にある手作業のビルド方法）。
+
+設定を積む順番（後のものが前を上書きする）:
 
 ```
 sdkconfig.defaults
 devices/sdkconfig.muse
 devices/sdkconfig.muse-m5stack-sticks3
-devices/sdkconfig.muse-cjk            （または -cjk-noto。§3.1）
-<本リポジトリ>/config/sdkconfig.hayato
-~/.config/muse-gadgets/sdkconfig.sdk_token   （SDK のスクリプトが自動で末尾に付ける）
+devices/sdkconfig.muse-cjk        （M1 の結果で -cjk-noto に替える場合あり）
+<repo>/config/sdkconfig.hayato
+~/.config/muse-gadgets/sdkconfig.sdk_token   （ファイルがある時だけ。最後に足す）
 ```
 
-`config/sdkconfig.hayato` の中身（初版）:
+`config/sdkconfig.hayato`:
 
 ```
 # 返答中もキャラを表示し、字幕は下部の帯に出す（§3.2）
 CONFIG_MUSE_SMALL_FULL_REPLY=n
 ```
 
-- ESP-IDF は **v6.0.3** に固定する（SDK `AGENTS.md`：「Other versions are unsupported」）。
-- SDK トークン（`mgst_…`）はリポジトリの外の `~/.config/muse-gadgets/sdkconfig.sdk_token` に置く。**リポジトリ、チャット、ログには入れない**（SDK `AGENTS.md`）。
+`build.sh` の動作:
+1. SDK を `third_party/` に固定 commit で clone する。済んでいれば commit が合っているか確かめる。
+2. `avatar/generated/muse_pixel.c` を SDK の `components/muse/avatar/` にコピーする。
+3. `idf.py -B <build dir> -DIDF_TARGET=esp32s3 -DSDKCONFIG_DEFAULTS="…" build` を実行する。
+4. アプリ bin のサイズとアプリ領域（0x3E0000）を比べて表示する。
 
-### 4.4 キャラの状態と動き
+注意点:
+- ESP-IDF は **v6.0.3 に固定する**（SDK `AGENTS.md`：「Other versions are unsupported」）。
+- SDK トークンの値は、リポジトリ、チャット、ログに入れない（SDK `AGENTS.md`）。トークンなしのビルドでも bin はできるかは M1 で確かめる。実機で Muse とつなぐにはトークン入りのビルドが要る。
 
-`muse_mode_t` の状態ごとに、どう見せるかを決める。
+### 5.7 プレビュー
 
-| 状態 | 見せ方（案） | 使う入力 |
-|---|---|---|
-| BOOT | 登場（フェードイン） | `mode_t` |
-| IDLE | 待機。呼吸と瞬き | `t` |
-| LISTENING | 耳を傾けるポーズ。マイク音量に合わせて小さく揺れる | `level` |
-| THINKING | 考え中のポーズ。`working` が1の時は作業中の表示 | `working` |
-| SPEAKING | 口パク。音量で口の開き（閉／中／開）を選ぶ。待機フレームと身振りフレームを交互に出す | `level`, `mode_t` |
-| ERROR | 困った顔 | — |
-| OFF | 退場 | `mode_t` |
-| （なでた時） | 喜ぶ。`happy` の値で重ねる | `happy` |
+`tools/preview.sh` は SDK の `tools/muse/make_gifs.py --src avatar/generated/muse_pixel.c <出力先>` を呼ぶ。
+make_gifs.py はファームと同じレンダラーを PC 上でコンパイルし、状態ごとの GIF を描く（`AVATAR_RECIPE.md`）。
+出てくる GIF は boot, idle, listening, thinking, working, speaking, happy, off, error と、`speaking_*`（長い返答・短い返答・途中の間・割り込み・声なし）。**キャラの確認は実機を待たずにこれで行う。**
 
-SDK 文書にある補足:
-- 口パクは音素に合わせた口の形ではなく、音声の大きさに追従するもの（`docs/speaking-animations.md`）。
-- 独自のレンダラーは、動きを自分で実装する必要がある（同上：「Custom avatar renderers remain responsible for their own movement」）。
+## 6. 安全と運用
 
-### 4.5 キャラ素材の仕様と変換ツール
+- 書き込みの前に、純正のフラッシュ全体をバックアップし、SHA-256 を記録する。
+- バックアップには Wi-Fi やペアリングの情報が含まれうる。クラウドで同期されないローカルのフォルダに保存し、コミットしない（`.gitignore` で `*.bin` と `backups/` を除外済み）。
+- SDK トークンと Wi-Fi のパスワードはコミットしない。
 
-元記事の「元絵を用意して、口と目だけ差し替える」作り方は活かし、出力を SDK の形式に合わせる。
-
-- **素材**: 64×64 の PNG。背景は透過（変換時に添字0の黒になる）。使う色は全フレーム合わせて31色以内（背景を含めて32色以内）。
-- **フレーム**（最小構成の案）:
-  - 待機 ×2（目を開けた／閉じた）
-  - 口 ×3（閉／中／開）
-  - 聞き取り ×1
-  - 考え中 ×1
-  - エラー ×1
-  - 喜び ×1
-- **`png2pixel.py` の処理**:
-  1. PNG を読み込み、パレットを作る（32色を超えたらエラー）。
-  2. 各フレームを `uint8_t` 添字の配列として C に出力する。
-  3. `muse_pixel_render` の中で、`muse_pose_t` に応じてフレームを選び、上下の揺れを付ける。
-- **確認**: SDK の `tools/muse/make_gifs.py` を使うと、実機なしで状態ごとの GIF を描画できる（`AVATAR_RECIPE.md`）。
-  キャラは実機が届く前に作り込める。
-- 64×64 の枠を 135 px 幅の画面に拡大して表示する。1ドットが約2 px になる。
-
-## 5. 安全と運用のルール
-
-- 書き込みの前に、純正のフラッシュ全体をバックアップする。SHA-256 と `verify-flash` の結果を記録する（元記事の手順2と同じ考え方）。
-- バックアップには Wi-Fi やペアリングの情報が含まれうる。クラウドで同期されないローカルのフォルダに保存する。
-- SDK トークン、Wi-Fi のパスワード、バックアップの bin はコミットしない（`.gitignore` で除外する）。
-- キャラ素材は自作か、利用許諾のあるものに限る。既存の作品のキャラクターは使わない。
-
-## 6. 作業計画（マイルストーン）
+## 7. 作業計画
 
 | # | 内容 | 実機 | 完了条件 |
 |---|---|---|---|
-| M1 | SDK 取得、ESP-IDF v6.0.3、StickS3 の標準構成でビルド | 不要 | アプリの bin ができる |
-| M2 | `sdkconfig.hayato` と CJK を追加してビルド | 不要 | アプリ領域（0x3E0000）に収まる。収まらなければ Noto 版を試すか、構成を見直す |
-| M3 | 変換ツールと仮キャラを作り、`make_gifs.py` でプレビュー | 不要 | 全状態の GIF が出る。描画時間の見積もり |
-| M4 | 自作キャラの素材を入れ替えて、プレビューを詰める | 不要 | 本人がキャラを確認する |
-| M5 | 実機の純正バックアップ、Muse の書き込み、ペアリング | **必要** | 押して話すと本体から日本語で返答がある |
-| M6 | 自作キャラ版を書き込み、表示と動作を確認 | **必要** | 待機・聞き取り・考え中・返答中でキャラの動きが変わる。字幕が読める |
-| M7 | 電池の持ち時間、携帯方法、追加機能の検討 | **必要** | 結果を README に記録する |
+| M1 | ESP-IDF v6.0.3 と SDK を用意し、StickS3 ＋ CJK ＋ `sdkconfig.hayato` でビルドする（キャラは SDK 既定のまま） | 不要 | アプリ bin がアプリ領域に収まる。収まらなければ Noto 版で再ビルドし、結果を記録する |
+| M2 | 変換ツールとテスト、仮キャラの PNG（設計者が描く単純な図形）を作る | 不要 | テストが通る。make_gifs.py で全状態の GIF が出る |
+| M3 | M2 のキャラを入れてファームをビルドする | 不要 | ビルドが通り、ログに `Custom avatar:` が出る |
+| M4 | 本人がキャラの絵を描き、差し替えてプレビューを詰める | 不要 | 本人がキャラの見た目を確認する |
+| M5 | 実機の純正バックアップ、Muse の書き込み、ペアリング、自作キャラ版の書き込み | **必要** | G1〜G3 を満たす。字幕帯のレイアウトと喜ぶ反応の頻度を記録する |
 
-M1〜M4 はこの開発環境で進められる。M5 以降は実機と、本人の Muse アカウント・SDK トークンが要る。
+M1〜M4 はこの開発環境で進められる。M5 は実機、本人の Muse アカウント、SDK トークン（`mgst_…`）が要る。
 
-## 7. 未確定事項・リスク
+## 8. 未確定事項
 
-| 項目 | 内容 | 決め方 |
-|---|---|---|
-| CJK の容量 | 8 MB 構成のアプリ領域に収まるか | M2 のビルド |
-| 漢字の範囲 | Noto 版（GB2312）で日本語の漢字がどこまで出るか | M2 以降、実際の字幕で確かめる |
-| 小画面のレイアウト | キャラと字幕帯2行が 135×240 に収まり、読めるか | M6 の実機確認 |
-| 電池容量 | 販売ページに 200 mAh と 250 mAh の両方の記載がある | 実機かメーカー資料で確かめる |
-| 電池駆動時の音量 | 販売ページに、電池駆動時はスピーカー音量を 75% 以下にするよう推奨とある | M7 |
-| SDK の更新 | SDK は頻繁に更新されている | commit を固定し、更新する時はビルドから確かめ直す |
+| 項目 | 決め方 |
+|---|---|
+| CJK が 8 MB 構成に収まるか、Unifont と Noto のどちらにするか | M1 のビルド。Noto 版は日本語の漢字の欠けを M5 で確かめる |
+| 開発環境から ESP-IDF のダウンロード元に届くか | M1 の時点で確かめ、通信許可が要れば本人に頼む |
+| 2行の字幕帯とキャラが 135×240 に収まって読めるか | M5 |
+| 喜ぶ反応がどの程度出るか | M5 |
+| 電池容量（200 mAh か 250 mAh か） | 実機かメーカー資料 |

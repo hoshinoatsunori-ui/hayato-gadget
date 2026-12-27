@@ -57,3 +57,11 @@ M5StickS3 に初めて書き込むとき（工場出荷の UiFlow2 から）:
 - SDK トークンは `$HOME\.config\muse-gadgets\sdkconfig.sdk_token` に置くとビルドに入る。置かずにビルドした場合は、書き込み後にシリアルから `>sdk_token=mgst_…` で設定できる（SDK README の Build）。トークンの値はこのリポジトリに入れない。
 
 Linux / macOS / Git Bash では、同じ処理を `tools/sdk.sh`、`tools/preview.sh`、`tools/build.sh`（`IDF_PATH` が必要）で行える。
+
+## ライセンス
+
+このリポジトリのコードと文書は [MIT License](LICENSE) で公開する。次のものは MIT の対象外。
+
+- `patches/*.patch`：Muse Gadget SDK（Apache License 2.0）のファイルを書き換えるパッチ。パッチと、パッチを当てた SDK のファイルは Apache License 2.0 のまま。
+- Muse Gadget SDK 本体と ESP-IDF：`tools/sdk.ps1` / `sdk.sh` と `setup.ps1` がダウンロードする。それぞれのライセンスに従う。
+- `avatar\local\` の自分の絵：Git の管理外なので、配布しない。

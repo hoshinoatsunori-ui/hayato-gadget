@@ -35,6 +35,8 @@ Muse Gadget SDK を使った、家で使うAIキャラ端末（M5Stack M5StickS3
 ```
 
 - テストとプレビューで使う C コンパイラは `$env:CC`、なければ `cc` → `gcc` → `clang` の順に探す。Windows では `tools/compat/win_compat.h` を自動で読み込み、SDK のプレビュー用プログラムを MinGW でコンパイルできるようにしている。
+- SDK とビルド結果は `%LOCALAPPDATA%\hayato-gadget\` に置く（`muse-gadget-sdk\` と `build-sticks3-*\`）。ウイルスバスターのフォルダシールドなど、「ドキュメント」を守るセキュリティソフトが、ドキュメント配下でのコンパイラの書き込みを止めるため。場所は `HAYATO_SDK_DIR` と `HAYATO_BUILD_ROOT`（または `build.ps1 -BuildRoot`）で変えられる。
+- 自分の絵は `avatar\local\`（Git の管理外）に置く。`avatar\local\art.json` があれば、プレビューとビルドは仮キャラの代わりにそれを使う。
 - SDK トークンは `$HOME\.config\muse-gadgets\sdkconfig.sdk_token` に置くとビルドに入る。置かずにビルドした場合は、書き込み後にシリアルから `>sdk_token=mgst_…` で設定できる（SDK README の Build）。トークンの値はこのリポジトリに入れない。
 
 Linux / macOS / Git Bash では、同じ処理を `tools/sdk.sh`、`tools/preview.sh`、`tools/build.sh`（`IDF_PATH` が必要）で行える。

@@ -13,3 +13,4 @@ avatar/preview/
 third_party/build-*
 .venv/
 avatar/local/
+eim_config.toml

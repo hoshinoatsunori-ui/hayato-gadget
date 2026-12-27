@@ -10,7 +10,20 @@ from png2pixel import OPTIONAL, REQUIRED, emit_c, load_art
 
 DT = 0.04
 BOOT, IDLE, LISTENING, THINKING, SPEAKING, ERROR, OFF = range(7)
-SDK = pathlib.Path(os.environ.get("MUSE_SDK", ROOT / "third_party" / "muse-gadget-sdk" / "esp32"))
+def _find_sdk():
+    """$MUSE_SDK, else the checkouts tools/sdk.ps1 and tools/sdk.sh make."""
+    if os.environ.get("MUSE_SDK"):
+        return pathlib.Path(os.environ["MUSE_SDK"])
+    candidates = []
+    if os.environ.get("HAYATO_SDK_DIR"):
+        candidates.append(pathlib.Path(os.environ["HAYATO_SDK_DIR"]) / "esp32")
+    if os.environ.get("LOCALAPPDATA"):
+        candidates.append(pathlib.Path(os.environ["LOCALAPPDATA"]) / "hayato-gadget" / "muse-gadget-sdk" / "esp32")
+    candidates.append(ROOT / "third_party" / "muse-gadget-sdk" / "esp32")
+    return next((c for c in candidates if (c / "components" / "muse" / "muse_pixel.h").exists()), candidates[-1])
+
+
+SDK = _find_sdk()
 
 
 def rgb565(r, g, b):

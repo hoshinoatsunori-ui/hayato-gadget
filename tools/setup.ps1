@@ -12,6 +12,7 @@ function Update-SessionPath {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' +
                 [Environment]::GetEnvironmentVariable('Path', 'Machine')
 }
+Update-SessionPath   # pick up tools installed since this terminal opened
 function Test-Cmd([string]$name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 function Install-Winget([string]$id, [string[]]$extra = @()) {
     winget install --id $id --silent --accept-package-agreements --accept-source-agreements @extra
@@ -45,11 +46,11 @@ Write-Host "venv   : $venvPy"
 Write-Host "sdk    : $env:MUSE_SDK"
 
 # ESP-IDF (only needed for firmware builds)
-$activate = Get-ChildItem $IdfBase -Recurse -Filter "activate_idf_$IdfVersion.ps1" -ErrorAction SilentlyContinue | Select-Object -First 1
+$activate = Get-ChildItem $IdfBase -Recurse -Filter "Microsoft.$IdfVersion.PowerShell_profile.ps1" -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $activate -and $Install) {
     if (-not (Test-Cmd 'eim')) { Install-Winget 'Espressif.EIM-CLI' }
     eim install -i $IdfVersion -t esp32s3 -p $IdfBase -n true -a true
-    $activate = Get-ChildItem $IdfBase -Recurse -Filter "activate_idf_$IdfVersion.ps1" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $activate = Get-ChildItem $IdfBase -Recurse -Filter "Microsoft.$IdfVersion.PowerShell_profile.ps1" -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 if ($activate) { Write-Host "esp-idf: $($activate.FullName)" }
 else { Write-Host "esp-idf: not installed (previews and tests work; builds need: .\tools\setup.ps1 -Install)" }

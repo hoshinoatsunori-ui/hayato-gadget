@@ -1,15 +1,19 @@
 # Build the Muse firmware for the M5StickS3 with this repo's overlay and avatar.
-#   .\tools\build.ps1 [-Cjk unifont|noto|none] [-StockAvatar] [-Art <art.json>] [-IdfActivate <activate_idf_v6.0.3.ps1>]
+#   .\tools\build.ps1 [-Cjk unifont|noto|none] [-StockAvatar] [-Art <art.json>] [-IdfActivate <C:\Espressif\tools\Microsoft.v6.0.3.PowerShell_profile.ps1>]
 # Art: avatar\local\art.json when it exists (personal, git-ignored), else avatar\art.json.
 # PowerShell counterpart of tools/build.sh. Needs ESP-IDF v6.0.3 (.\tools\setup.ps1 -Install).
 # The SDK token file ($HOME\.config\muse-gadgets\sdkconfig.sdk_token, or
 # $env:MUSE_SDK_TOKEN_FRAGMENT) is added last when it exists; without it the image
 # builds and the token can be sent over serial later (SDK README, Build).
+# Build output goes to -BuildRoot (default $env:HAYATO_BUILD_ROOT, else
+# %LOCALAPPDATA%\hayato-gadget): outside Documents, because security software
+# that guards Documents (e.g. Trend Micro Folder Shield) blocks the compiler there.
 param(
     [ValidateSet('unifont', 'noto', 'none')][string]$Cjk = 'unifont',
     [switch]$StockAvatar,
     [string]$Art,
-    [string]$IdfActivate
+    [string]$IdfActivate,
+    [string]$BuildRoot
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -41,7 +45,7 @@ if ($StockAvatar) {
 
 # ESP-IDF environment
 if (-not $IdfActivate) {
-    $found = Get-ChildItem 'C:\Espressif' -Recurse -Filter 'activate_idf_v6.0.3.ps1' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $found = Get-ChildItem 'C:\Espressif' -Recurse -Filter 'Microsoft.v6.0.3.PowerShell_profile.ps1' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($found) { $IdfActivate = $found.FullName }
 }
 if ($IdfActivate) { . $IdfActivate | Out-Null }
@@ -62,14 +66,25 @@ if ($tokenFile -and (Test-Path $tokenFile)) {
 }
 $defaults = $overlays -join ';'
 
-$build = Join-Path $root "third_party\build-sticks3-$tag"
+if (-not $BuildRoot) {
+    $BuildRoot = if ($env:HAYATO_BUILD_ROOT) { $env:HAYATO_BUILD_ROOT } else { Join-Path $env:LOCALAPPDATA 'hayato-gadget' }
+}
+New-Item -ItemType Directory -Force $BuildRoot | Out-Null
+$build = Join-Path $BuildRoot "build-sticks3-$tag"
 $log = "$build.log"
 # A stale sdkconfig would keep old settings: regenerate it from the overlays each time.
 Remove-Item -Force (Join-Path $build 'sdkconfig') -ErrorAction SilentlyContinue
 Push-Location $env:MUSE_SDK
 try {
-    idf.py -B (Slash $build) -DIDF_TARGET=esp32s3 "-DSDKCONFIG=$(Slash $build)/sdkconfig" "-DSDKCONFIG_DEFAULTS=$defaults" build *> $log
+    # Windows PowerShell 5.1 turns a native command's stderr (ESP-IDF's NOTE lines)
+    # into errors, which 'Stop' would make fatal: run it under 'Continue' and log
+    # every line as plain text.
+    $ErrorActionPreference = 'Continue'
+    idf.py -B (Slash $build) -DIDF_TARGET=esp32s3 "-DSDKCONFIG=$(Slash $build)/sdkconfig" "-DSDKCONFIG_DEFAULTS=$defaults" build 2>&1 |
+        ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $m = $_.Exception.Message; if ($m -eq 'System.Management.Automation.RemoteException') { '' } else { $m } } else { "$_" } } |
+        Set-Content -Encoding utf8 $log
     $rc = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
 } finally { Pop-Location }
 Select-String -Path $log -Pattern 'Custom avatar|ERROR|error:|Project build complete' | ForEach-Object { $_.Line }
 if ($rc -ne 0) { Write-Error "build failed (exit $rc): see $log"; exit 1 }

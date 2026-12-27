@@ -1,10 +1,12 @@
 # Dot-source this file:  . .\tools\sdk.ps1
-# Fetches the Muse Gadget SDK at the pinned commit into third_party\muse-gadget-sdk
+# Fetches the Muse Gadget SDK at the pinned commit into $env:HAYATO_SDK_DIR, else
+# %LOCALAPPDATA%\hayato-gadget\muse-gadget-sdk (outside Documents: security software that
+# guards Documents, e.g. Trend Micro Folder Shield, blocks the build writing there)
 # (once) and sets $env:MUSE_SDK to <that>\esp32. Throws if an existing checkout is
 # at a different commit. PowerShell counterpart of tools/sdk.sh.
 $MuseSdkCommit = '8dc5508a6942bbadd88c2e8cd77f230300dc5678'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$sdkDir = Join-Path $repoRoot 'third_party\muse-gadget-sdk'
+$sdkDir = if ($env:HAYATO_SDK_DIR) { $env:HAYATO_SDK_DIR } else { Join-Path $env:LOCALAPPDATA 'hayato-gadget\muse-gadget-sdk' }
 
 if (-not (Test-Path (Join-Path $sdkDir '.git'))) {
     New-Item -ItemType Directory -Force $sdkDir | Out-Null

@@ -31,8 +31,20 @@ Muse Gadget SDK を使った、家で使うAIキャラ端末（M5Stack M5StickS3
 . .\tools\sdk.ps1                               # SDK を固定 commit で取得し、$env:MUSE_SDK を設定
 .\.venv\Scripts\python.exe -m pytest tests -q   # 変換ツールとレンダラーのテスト
 .\tools\preview.ps1                             # avatar\preview\ に状態ごとの GIF
-.\tools\build.ps1                               # ファーム。-Cjk unifont|noto|none、-StockAvatar
+.\tools\build.ps1                               # ファーム。-Cjk unifont|noto|none、-StockAvatar、-NoOverlay
+.\tools\flash.ps1 -Port COM4                     # 書き込み。初回は -Backup、-Monitor でログ表示
+.\tools\send_token.ps1 -Port COM4                # SDK トークンをシリアルで本体へ（入力は表示されない）
 ```
+
+M5StickS3 に初めて書き込むとき（工場出荷の UiFlow2 から）:
+
+1. USB でつなぐと、UiFlow2 の COM ポートが出る（`VID_303A&PID_832B`）。
+2. `.\.venv\Scripts\mpremote.exe connect COMx resume run tools\sticks3_usb_serial.py` を実行する。応答は止まるが、それで正常。UiFlow2 が起動中で REPL に入れないときは、`Ctrl+C` で割り込み、`Ctrl+B` で通常の REPL に戻してから実行する。
+3. 電源は切らずに USB を抜き差しする。USB JTAG/serial のポートが出る（`VID_303A&PID_1001`）。
+4. `.\tools\flash.ps1 -Port COMy -Backup` を実行する。純正フラッシュを `%LOCALAPPDATA%\muse-gadgets\backups` に保存し、SHA-256 を表示してから、Muse を書き込む。
+5. `.\tools\send_token.ps1 -Port COMy` を実行し、iPhone の Muse アプリでペアリングする（Settings → Devices → Allow community devices）。
+
+返事を声で聞くには、話すボタンを 0.25 秒未満で短く押してライブ通話にする（`docs/DESIGN.md` §3.2.1）。押し続けて話すと音声メモになり、返事は字幕だけになる。
 
 - テストとプレビューで使う C コンパイラは `$env:CC`、なければ `cc` → `gcc` → `clang` の順に探す。Windows では `tools/compat/win_compat.h` を自動で読み込み、SDK のプレビュー用プログラムを MinGW でコンパイルできるようにしている。
 - SDK とビルド結果は `%LOCALAPPDATA%\hayato-gadget\` に置く（`muse-gadget-sdk\` と `build-sticks3-*\`）。ウイルスバスターのフォルダシールドなど、「ドキュメント」を守るセキュリティソフトが、ドキュメント配下でのコンパイラの書き込みを止めるため。場所は `HAYATO_SDK_DIR` と `HAYATO_BUILD_ROOT`（または `build.ps1 -BuildRoot`）で変えられる。

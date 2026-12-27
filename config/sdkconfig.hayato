@@ -2,3 +2,8 @@
 # Keep the avatar on screen while Muse answers; replies page two lines at a time
 # in a band along the bottom (docs/DESIGN.md 3.2).
 CONFIG_MUSE_SMALL_FULL_REPLY=n
+# Spoken replies. Muse answers gadgets in text and the SDK ships no TTS
+# (components/muse/muse_tts.h), so a held press gets silent captions. Live calls
+# (experimental) talk both ways: tap the talk button to call, tap again to hang up;
+# holding it still sends a voice note.
+CONFIG_MUSE_REALTIME_VOICE=y

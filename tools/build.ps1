@@ -1,5 +1,6 @@
 # Build the Muse firmware for the M5StickS3 with this repo's overlay and avatar.
-#   .\tools\build.ps1 [-Cjk unifont|noto|none] [-StockAvatar] [-Art <art.json>] [-IdfActivate <C:\Espressif\tools\Microsoft.v6.0.3.PowerShell_profile.ps1>]
+#   .\tools\build.ps1 [-Cjk unifont|noto|none] [-StockAvatar] [-NoOverlay] [-Art <art.json>] [-IdfActivate <C:\Espressif\tools\Microsoft.v6.0.3.PowerShell_profile.ps1>]
+# -NoOverlay leaves out config\sdkconfig.hayato (the SDK's own reply layout), for A/B checks.
 # Art: avatar\local\art.json when it exists (personal, git-ignored), else avatar\art.json.
 # PowerShell counterpart of tools/build.sh. Needs ESP-IDF v6.0.3 (.\tools\setup.ps1 -Install).
 # The SDK token file ($HOME\.config\muse-gadgets\sdkconfig.sdk_token, or
@@ -11,6 +12,7 @@
 param(
     [ValidateSet('unifont', 'noto', 'none')][string]$Cjk = 'unifont',
     [switch]$StockAvatar,
+    [switch]$NoOverlay,
     [string]$Art,
     [string]$IdfActivate,
     [string]$BuildRoot
@@ -57,7 +59,8 @@ switch ($Cjk) {
     'unifont' { $overlays += 'devices/sdkconfig.muse-cjk' }
     'noto' { $overlays += 'devices/sdkconfig.muse-cjk-noto' }
 }
-$overlays += Slash (Join-Path $root 'config\sdkconfig.hayato')
+if (-not $NoOverlay) { $overlays += Slash (Join-Path $root 'config\sdkconfig.hayato') }
+else { $tag = "$tag-sdk" }
 $tokenFile = if ($null -ne $env:MUSE_SDK_TOKEN_FRAGMENT) { $env:MUSE_SDK_TOKEN_FRAGMENT }
              else { Join-Path $HOME '.config\muse-gadgets\sdkconfig.sdk_token' }
 if ($tokenFile -and (Test-Path $tokenFile)) {

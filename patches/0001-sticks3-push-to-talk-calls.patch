@@ -1,0 +1,43 @@
+diff --git a/esp32/components/muse/muse_input.c b/esp32/components/muse/muse_input.c
+index afa4e1c..7688315 100644
+--- a/esp32/components/muse/muse_input.c
++++ b/esp32/components/muse/muse_input.c
+@@ -2291,6 +2291,23 @@ static void input_task(void *arg)
+          * next read: muse_pmu_poll_key), so the key counts as up after them (a
+          * click after the release): a hold never stays on, toward a power-off,
+          * with the key up. */
++#if CONFIG_MUSE_BOARD_M5STACK_STICKS3 && CONFIG_MUSE_REALTIME_VOICE
++        /* hayato-gadget patch: in a push-to-talk call, or with its press still on the way, the side key hangs up
++         * (the StopWatch's blue key does), and its release opens no menu. */
++        {
++            static bool hang_up_held;
++            if ((ev & MUSE_BTN_AUX_PRESS) && (muse_voice_in_call() || atomic_load(&s_call_pending))) {
++                muse_state_poke();
++                post(MUSE_PTT_END_CALL, false);
++                hang_up_held = true;
++                ev &= ~MUSE_BTN_AUX_PRESS;
++            }
++            if (hang_up_held && (ev & MUSE_BTN_AUX_RELEASE)) {
++                hang_up_held = false;
++                ev &= ~MUSE_BTN_AUX_RELEASE;
++            }
++        }
++#endif
+         bool aux_press = ev & MUSE_BTN_AUX_PRESS;
+         bool aux_release = ev & MUSE_BTN_AUX_RELEASE;
+         bool aux_edge = false;
+diff --git a/esp32/components/muse/muse_voice.c b/esp32/components/muse/muse_voice.c
+index 73d7abf..27b08be 100644
+--- a/esp32/components/muse/muse_voice.c
++++ b/esp32/components/muse/muse_voice.c
+@@ -482,7 +482,9 @@ bool muse_voice_reply_holds_panel(void)
+ bool muse_voice_ptt_call(void) { return muse_voice_in_call() && atomic_load(&s_ptt_call); }
+ bool muse_voice_ptt_enabled(void)
+ {
+-#if CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CONFIG_MUSE_REALTIME_VOICE
++    /* hayato-gadget patch: the StickS3 calls at the press too (hold to talk, release for Muse to answer, the side
++     * key hangs up), as the StopWatch does: a tap under HOLD_MS is hard to hit by hand. */
++#if (CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY || CONFIG_MUSE_BOARD_M5STACK_STICKS3) && CONFIG_MUSE_REALTIME_VOICE
+     return !muse_settings_voice_notes();
+ #else
+     return false;

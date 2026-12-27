@@ -44,7 +44,11 @@ M5StickS3 に初めて書き込むとき（工場出荷の UiFlow2 から）:
 4. `.\tools\flash.ps1 -Port COMy -Backup` を実行する。純正フラッシュを `%LOCALAPPDATA%\muse-gadgets\backups` に保存し、SHA-256 を表示してから、Muse を書き込む。
 5. `.\tools\send_token.ps1 -Port COMy` を実行し、iPhone の Muse アプリでペアリングする（Settings → Devices → Allow community devices）。
 
-返事を声で聞くには、話すボタンを 0.25 秒未満で短く押してライブ通話にする（`docs/DESIGN.md` §3.2.1）。押し続けて話すと音声メモになり、返事は字幕だけになる。
+使い方（ライブ通話、`docs/DESIGN.md` §3.2.1）:
+
+- **話す:** 正面のボタンを押している間に話し、離すと Muse が声で答える。最初に押した瞬間に通話が始まる。
+- **切る:** 側面のボタンを押すと、通話が切れる。45 秒黙っていても切れる。
+- **パッチ:** この動きは SDK へのパッチ `patches/0001-sticks3-push-to-talk-calls.patch` で足している。`tools/sdk.ps1` が自動で当てる。
 
 - テストとプレビューで使う C コンパイラは `$env:CC`、なければ `cc` → `gcc` → `clang` の順に探す。Windows では `tools/compat/win_compat.h` を自動で読み込み、SDK のプレビュー用プログラムを MinGW でコンパイルできるようにしている。
 - SDK とビルド結果は `%LOCALAPPDATA%\hayato-gadget\` に置く（`muse-gadget-sdk\` と `build-sticks3-*\`）。ウイルスバスターのフォルダシールドなど、「ドキュメント」を守るセキュリティソフトが、ドキュメント配下でのコンパイラの書き込みを止めるため。場所は `HAYATO_SDK_DIR` と `HAYATO_BUILD_ROOT`（または `build.ps1 -BuildRoot`）で変えられる。

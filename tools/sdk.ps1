@@ -21,4 +21,12 @@ $have = (git -C $sdkDir rev-parse HEAD).Trim()
 if ($have -ne $MuseSdkCommit) {
     throw "sdk.ps1: $sdkDir is at $have, expected $MuseSdkCommit"
 }
+# This repo's SDK patches (patches\*.patch), each applied once: one already in is left alone.
+foreach ($patch in Get-ChildItem (Join-Path $repoRoot 'patches') -Filter '*.patch' -ErrorAction SilentlyContinue | Sort-Object Name) {
+    git -C $sdkDir apply --ignore-whitespace --reverse --check $patch.FullName 2>$null
+    if ($LASTEXITCODE -eq 0) { continue }
+    git -C $sdkDir apply --ignore-whitespace $patch.FullName
+    if ($LASTEXITCODE -ne 0) { throw "sdk.ps1: $($patch.Name) doesn't apply to $sdkDir (local changes there?)" }
+    Write-Host "sdk: applied $($patch.Name)"
+}
 $env:MUSE_SDK = Join-Path $sdkDir 'esp32'

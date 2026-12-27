@@ -52,6 +52,7 @@ M5StickS3 に初めて書き込むとき（工場出荷の UiFlow2 から）:
 
 - テストとプレビューで使う C コンパイラは `$env:CC`、なければ `cc` → `gcc` → `clang` の順に探す。Windows では `tools/compat/win_compat.h` を自動で読み込み、SDK のプレビュー用プログラムを MinGW でコンパイルできるようにしている。
 - SDK とビルド結果は `%LOCALAPPDATA%\hayato-gadget\` に置く（`muse-gadget-sdk\` と `build-sticks3-*\`）。ウイルスバスターのフォルダシールドなど、「ドキュメント」を守るセキュリティソフトが、ドキュメント配下でのコンパイラの書き込みを止めるため。場所は `HAYATO_SDK_DIR` と `HAYATO_BUILD_ROOT`（または `build.ps1 -BuildRoot`）で変えられる。
+- ビルドは、設定（overlay の一覧と中身）が前回と同じなら、変わったファイルだけを作り直す（数秒〜数分）。設定が変わったときだけ `sdkconfig` を作り直して、全体をビルドする（約 6 分）。判定には、ビルドフォルダの `hayato-overlays.sha256` を使う。
 - 自分の絵は `avatar\local\`（Git の管理外）に置く。`avatar\local\art.json` があれば、プレビューとビルドは仮キャラの代わりにそれを使う。
 - SDK トークンは `$HOME\.config\muse-gadgets\sdkconfig.sdk_token` に置くとビルドに入る。置かずにビルドした場合は、書き込み後にシリアルから `>sdk_token=mgst_…` で設定できる（SDK README の Build）。トークンの値はこのリポジトリに入れない。
 

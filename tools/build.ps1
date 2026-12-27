@@ -41,7 +41,9 @@ if ($StockAvatar) {
     & $venvPy (Join-Path $PSScriptRoot 'png2pixel.py') $Art -o $gen
     if ($LASTEXITCODE -ne 0) { exit 1 }
     New-Item -ItemType Directory -Force (Split-Path $avatarDst) | Out-Null
-    Copy-Item -Force $gen $avatarDst
+    # Only a changed avatar is copied: a new timestamp alone would recompile and relink it.
+    $same = (Test-Path $avatarDst) -and ((Get-FileHash $gen).Hash -eq (Get-FileHash $avatarDst).Hash)
+    if (-not $same) { Copy-Item -Force $gen $avatarDst }
     $tag = $Cjk
 }
 
@@ -75,8 +77,23 @@ if (-not $BuildRoot) {
 New-Item -ItemType Directory -Force $BuildRoot | Out-Null
 $build = Join-Path $BuildRoot "build-sticks3-$tag"
 $log = "$build.log"
-# A stale sdkconfig would keep old settings: regenerate it from the overlays each time.
-Remove-Item -Force (Join-Path $build 'sdkconfig') -ErrorAction SilentlyContinue
+# A stale sdkconfig would keep old settings, but regenerating it rewrites sdkconfig.h and
+# recompiles everything (~20 min). So it is regenerated only when the overlays (their list
+# or any file's contents) differ from the ones it was made from, kept as a hash beside it.
+$sha = [System.Security.Cryptography.SHA256]::Create()
+$text = ($overlays | ForEach-Object {
+    $p = if ([IO.Path]::IsPathRooted($_)) { $_ } else { Join-Path $env:MUSE_SDK $_ }
+    "$_`n" + [IO.File]::ReadAllText($p)
+}) -join "`n--`n"
+$stamp = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) | ForEach-Object { $_.ToString('x2') })
+$stampFile = Join-Path $build 'hayato-overlays.sha256'
+$sdkconfig = Join-Path $build 'sdkconfig'
+$fresh = (Test-Path $sdkconfig) -and (Test-Path $stampFile) -and ((Get-Content $stampFile -Raw).Trim() -eq $stamp)
+if ($fresh) { Write-Host 'sdkconfig: overlays unchanged, kept (incremental build)' }
+else {
+    Write-Host 'sdkconfig: overlays changed, regenerated (full build)'
+    Remove-Item -Force $sdkconfig, $stampFile -ErrorAction SilentlyContinue
+}
 Push-Location $env:MUSE_SDK
 try {
     # Windows PowerShell 5.1 turns a native command's stderr (ESP-IDF's NOTE lines)
@@ -91,6 +108,10 @@ try {
 } finally { Pop-Location }
 Select-String -Path $log -Pattern 'Custom avatar|ERROR|error:|Project build complete' | ForEach-Object { $_.Line }
 if ($rc -ne 0) { Write-Error "build failed (exit $rc): see $log"; exit 1 }
+# The overlays this sdkconfig came from. .NET, not Set-Content: here Windows PowerShell 5.1's
+# Set-Content -NoNewline silently wrote nothing.
+[IO.File]::WriteAllText($stampFile, $stamp)
+if (-not (Test-Path $stampFile)) { Write-Warning "couldn't write ${stampFile}: the next build is a full one" }
 
 $desc = Get-Content (Join-Path $build 'project_description.json') -Raw | ConvertFrom-Json
 $bin = Join-Path $build $desc.app_bin

@@ -159,7 +159,7 @@ def main(argv=None):
         print(f"warning: {w}", file=sys.stderr)
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(emit_c(art), encoding="utf-8")
+    out.write_text(emit_c(art), encoding="utf-8", newline="\n")
     print(f"wrote {out} ({len(art.frames)} frames, {len(art.palette)} colours)")
     return 0
 

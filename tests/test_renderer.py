@@ -5,6 +5,7 @@ import subprocess
 import pytest
 
 from conftest import ROOT, solid
+from hostcc import host_cc
 from png2pixel import OPTIONAL, REQUIRED, emit_c, load_art
 
 DT = 0.04
@@ -27,7 +28,7 @@ def renderer(tmp_path):
         src = tmp_path / "muse_pixel.c"
         src.write_text(emit_c(art))
         exe = tmp_path / "probe"
-        r = subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(SDK / "components" / "muse"),
+        r = subprocess.run(host_cc() + ["-O2", "-Wall", "-Wextra", "-Werror", "-I", str(SDK / "components" / "muse"),
                             str(ROOT / "tests" / "c" / "probe.c"), str(src), "-lm", "-o", str(exe)],
                            capture_output=True, text=True)
         assert r.returncode == 0, r.stderr

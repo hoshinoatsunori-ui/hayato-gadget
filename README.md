@@ -17,18 +17,24 @@ Muse Gadget SDK を使った、家で使うAIキャラ端末（M5Stack M5StickS3
 | M4 本人のキャラに差し替え | 絵の到着待ち |
 | M5 実機での確認 | 実機待ち（未検証） |
 
-## 使い方
+## 使い方（Windows / PowerShell）
 
-```sh
-pip install -r requirements-dev.txt       # Pillow, pytest
-source tools/sdk.sh && python3 -m pytest tests -q   # SDK を固定 commit で取得してからテスト
-tools/preview.sh                          # avatar/preview/ に状態ごとの GIF
-IDF_PATH=<esp-idf v6.0.3> tools/build.sh  # ファーム。--cjk unifont|noto|none、--stock-avatar
+初回だけ、開発環境を整える。winget で Python 3.13・gcc（WinLibs）・ESP-IDF v6.0.3（EIM で `C:\Espressif`）を入れ、`.venv` と SDK を用意する。何度実行してもよい。
+
+```powershell
+.\tools\setup.ps1 -Install      # 足りないものを入れる（-Install なしなら確認だけ）
 ```
 
-ESP-IDF v6.0.3 のインストール時に Espressif のサーバーへ届かない場合は、
-`IDF_PYTHON_CHECK_CONSTRAINTS=no` を付けると、Python の依存制約ファイルの取得を省略できる。
+普段の作業:
 
-SDK トークンは `~/.config/muse-gadgets/sdkconfig.sdk_token` に置くとビルドに入る。
-置かずにビルドした場合は、書き込み後にシリアルから `>sdk_token=mgst_…` で設定できる（SDK README の Build）。
-トークンの値はこのリポジトリに入れない。
+```powershell
+. .\tools\sdk.ps1                               # SDK を固定 commit で取得し、$env:MUSE_SDK を設定
+.\.venv\Scripts\python.exe -m pytest tests -q   # 変換ツールとレンダラーのテスト
+.\tools\preview.ps1                             # avatar\preview\ に状態ごとの GIF
+.\tools\build.ps1                               # ファーム。-Cjk unifont|noto|none、-StockAvatar
+```
+
+- テストとプレビューで使う C コンパイラは `$env:CC`、なければ `cc` → `gcc` → `clang` の順に探す。Windows では `tools/compat/win_compat.h` を自動で読み込み、SDK のプレビュー用プログラムを MinGW でコンパイルできるようにしている。
+- SDK トークンは `$HOME\.config\muse-gadgets\sdkconfig.sdk_token` に置くとビルドに入る。置かずにビルドした場合は、書き込み後にシリアルから `>sdk_token=mgst_…` で設定できる（SDK README の Build）。トークンの値はこのリポジトリに入れない。
+
+Linux / macOS / Git Bash では、同じ処理を `tools/sdk.sh`、`tools/preview.sh`、`tools/build.sh`（`IDF_PATH` が必要）で行える。

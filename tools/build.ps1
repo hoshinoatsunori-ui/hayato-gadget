@@ -1,0 +1,75 @@
+# Build the Muse firmware for the M5StickS3 with this repo's overlay and avatar.
+#   .\tools\build.ps1 [-Cjk unifont|noto|none] [-StockAvatar] [-IdfActivate <activate_idf_v6.0.3.ps1>]
+# PowerShell counterpart of tools/build.sh. Needs ESP-IDF v6.0.3 (.\tools\setup.ps1 -Install).
+# The SDK token file ($HOME\.config\muse-gadgets\sdkconfig.sdk_token, or
+# $env:MUSE_SDK_TOKEN_FRAGMENT) is added last when it exists; without it the image
+# builds and the token can be sent over serial later (SDK README, Build).
+param(
+    [ValidateSet('unifont', 'noto', 'none')][string]$Cjk = 'unifont',
+    [switch]$StockAvatar,
+    [string]$IdfActivate
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$AppSlot = 0x3E0000
+function Slash([string]$p) { $p -replace '\\', '/' }
+
+. (Join-Path $PSScriptRoot 'sdk.ps1')
+$venvPy = Join-Path $root '.venv\Scripts\python.exe'
+if (-not (Test-Path $venvPy)) { throw 'no .venv: run .\tools\setup.ps1 first' }
+
+# Avatar first, with the repo's Python (ESP-IDF's environment has no Pillow).
+$avatarDst = Join-Path $env:MUSE_SDK 'components\muse\avatar\muse_pixel.c'
+if ($StockAvatar) {
+    Remove-Item -Force $avatarDst -ErrorAction SilentlyContinue
+    $tag = "$Cjk-stock"
+} else {
+    $gen = Join-Path $root 'avatar\generated\muse_pixel.c'
+    & $venvPy (Join-Path $PSScriptRoot 'png2pixel.py') (Join-Path $root 'avatar\art.json') -o $gen
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    New-Item -ItemType Directory -Force (Split-Path $avatarDst) | Out-Null
+    Copy-Item -Force $gen $avatarDst
+    $tag = $Cjk
+}
+
+# ESP-IDF environment
+if (-not $IdfActivate) {
+    $found = Get-ChildItem 'C:\Espressif' -Recurse -Filter 'activate_idf_v6.0.3.ps1' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { $IdfActivate = $found.FullName }
+}
+if ($IdfActivate) { . $IdfActivate | Out-Null }
+elseif ($env:IDF_PATH -and (Test-Path (Join-Path $env:IDF_PATH 'export.ps1'))) { . (Join-Path $env:IDF_PATH 'export.ps1') | Out-Null }
+else { throw 'ESP-IDF v6.0.3 not found: run .\tools\setup.ps1 -Install, or pass -IdfActivate' }
+
+$overlays = @('sdkconfig.defaults', 'devices/sdkconfig.muse', 'devices/sdkconfig.muse-m5stack-sticks3')
+switch ($Cjk) {
+    'unifont' { $overlays += 'devices/sdkconfig.muse-cjk' }
+    'noto' { $overlays += 'devices/sdkconfig.muse-cjk-noto' }
+}
+$overlays += Slash (Join-Path $root 'config\sdkconfig.hayato')
+$tokenFile = if ($null -ne $env:MUSE_SDK_TOKEN_FRAGMENT) { $env:MUSE_SDK_TOKEN_FRAGMENT }
+             else { Join-Path $HOME '.config\muse-gadgets\sdkconfig.sdk_token' }
+if ($tokenFile -and (Test-Path $tokenFile)) {
+    if ($tokenFile.Contains(';')) { throw "a ';' in $tokenFile would split SDKCONFIG_DEFAULTS" }
+    $overlays += Slash $tokenFile
+}
+$defaults = $overlays -join ';'
+
+$build = Join-Path $root "third_party\build-sticks3-$tag"
+$log = "$build.log"
+# A stale sdkconfig would keep old settings: regenerate it from the overlays each time.
+Remove-Item -Force (Join-Path $build 'sdkconfig') -ErrorAction SilentlyContinue
+Push-Location $env:MUSE_SDK
+try {
+    idf.py -B (Slash $build) -DIDF_TARGET=esp32s3 "-DSDKCONFIG=$(Slash $build)/sdkconfig" "-DSDKCONFIG_DEFAULTS=$defaults" build *> $log
+    $rc = $LASTEXITCODE
+} finally { Pop-Location }
+Select-String -Path $log -Pattern 'Custom avatar|ERROR|error:|Project build complete' | ForEach-Object { $_.Line }
+if ($rc -ne 0) { Write-Error "build failed (exit $rc): see $log"; exit 1 }
+
+$desc = Get-Content (Join-Path $build 'project_description.json') -Raw | ConvertFrom-Json
+$bin = Join-Path $build $desc.app_bin
+$size = (Get-Item $bin).Length
+'app bin: {0} / 0x3E0000 ({1}%)  {2}' -f $size, [int][math]::Floor($size * 100 / $AppSlot), $bin
+Select-String -Path (Join-Path $build 'sdkconfig') -Pattern '^CONFIG_MUSE_SMALL_FULL_REPLY|^# CONFIG_MUSE_SMALL_FULL_REPLY|^CONFIG_MUSE_CJK' | ForEach-Object { $_.Line }
+if ($size -gt $AppSlot) { Write-Error 'app bin is larger than the app slot'; exit 1 }

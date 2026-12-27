@@ -11,3 +11,4 @@ __pycache__/
 .superpowers/
 avatar/preview/
 third_party/build-*
+.venv/

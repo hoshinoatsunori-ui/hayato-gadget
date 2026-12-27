@@ -38,17 +38,17 @@
 
 1. `avatar/art/` の PNG を自分の絵に置き換える（ファイル名はそのまま）。
 2. プレビューする（実機は不要）：
-   ```sh
-   tools/preview.sh
+   ```powershell
+   .\tools\preview.ps1      # Linux/macOS: tools/preview.sh
    ```
    `avatar/preview/` に状態ごとの GIF ができます。確認する主なものは次の4つです。
    - `idle.gif`：瞬き
    - `speaking*.gif`：口パクと身振り
    - `happy.gif`：喜ぶ反応
    - `boot.gif`：起動時のフェードイン
-3. ファームをビルドする（ESP-IDF v6.0.3 が必要）：
-   ```sh
-   IDF_PATH=<esp-idf の場所> tools/build.sh
+3. ファームをビルドする（ESP-IDF v6.0.3 が必要。`.\tools\setup.ps1 -Install` で入る）：
+   ```powershell
+   .\tools\build.ps1        # Linux/macOS: IDF_PATH=<esp-idf> tools/build.sh
    ```
 4. 実機への書き込みは、純正のバックアップを取ってから（`docs/DESIGN.md` §3.6）。
 

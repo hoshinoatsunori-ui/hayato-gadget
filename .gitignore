@@ -12,3 +12,4 @@ __pycache__/
 avatar/preview/
 third_party/build-*
 .venv/
+avatar/local/

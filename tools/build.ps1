@@ -1,5 +1,6 @@
 # Build the Muse firmware for the M5StickS3 with this repo's overlay and avatar.
-#   .\tools\build.ps1 [-Cjk unifont|noto|none] [-StockAvatar] [-IdfActivate <activate_idf_v6.0.3.ps1>]
+#   .\tools\build.ps1 [-Cjk unifont|noto|none] [-StockAvatar] [-Art <art.json>] [-IdfActivate <activate_idf_v6.0.3.ps1>]
+# Art: avatar\local\art.json when it exists (personal, git-ignored), else avatar\art.json.
 # PowerShell counterpart of tools/build.sh. Needs ESP-IDF v6.0.3 (.\tools\setup.ps1 -Install).
 # The SDK token file ($HOME\.config\muse-gadgets\sdkconfig.sdk_token, or
 # $env:MUSE_SDK_TOKEN_FRAGMENT) is added last when it exists; without it the image
@@ -7,6 +8,7 @@
 param(
     [ValidateSet('unifont', 'noto', 'none')][string]$Cjk = 'unifont',
     [switch]$StockAvatar,
+    [string]$Art,
     [string]$IdfActivate
 )
 $ErrorActionPreference = 'Stop'
@@ -24,8 +26,13 @@ if ($StockAvatar) {
     Remove-Item -Force $avatarDst -ErrorAction SilentlyContinue
     $tag = "$Cjk-stock"
 } else {
-    $gen = Join-Path $root 'avatar\generated\muse_pixel.c'
-    & $venvPy (Join-Path $PSScriptRoot 'png2pixel.py') (Join-Path $root 'avatar\art.json') -o $gen
+    if (-not $Art) {
+        $local = Join-Path $root 'avatar\local\art.json'
+        $Art = if (Test-Path $local) { $local } else { Join-Path $root 'avatar\art.json' }
+    }
+    Write-Host "art: $Art"
+    $gen = Join-Path (Split-Path -Parent (Resolve-Path $Art)) 'generated\muse_pixel.c'
+    & $venvPy (Join-Path $PSScriptRoot 'png2pixel.py') $Art -o $gen
     if ($LASTEXITCODE -ne 0) { exit 1 }
     New-Item -ItemType Directory -Force (Split-Path $avatarDst) | Out-Null
     Copy-Item -Force $gen $avatarDst
